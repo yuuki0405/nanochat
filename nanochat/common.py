@@ -276,3 +276,57 @@ def get_peak_flops(device_name: str) -> float:
     # Unknown GPU - return inf so MFU shows as 0% rather than a wrong guess
     logger.warning(f"Peak flops undefined for: {device_name}, MFU will show as 0%")
     return float('inf')
+
+# -----------------------------------------------------------------------------
+# Training utilities: shared boilerplate used by base_train, chat_sft, chat_rl
+
+def get_device_functions(device_type):
+    """Return (synchronize, get_max_memory) callables appropriate for the device type."""
+    synchronize = torch.cuda.synchronize if device_type == "cuda" else lambda: None
+    get_max_memory = torch.cuda.max_memory_allocated if device_type == "cuda" else lambda: 0
+    return synchronize, get_max_memory
+
+def get_gpu_info(device_type):
+    """Return (gpu_device_name, gpu_peak_flops) for CUDA, or (None, inf) otherwise."""
+    if device_type == "cuda":
+        gpu_device_name = torch.cuda.get_device_name(0)
+        gpu_peak_flops = get_peak_flops(gpu_device_name)
+        return gpu_device_name, gpu_peak_flops
+    return None, float('inf')
+
+def init_wandb(run_name, project, master_process, user_config):
+    """Initialize wandb or return a DummyWandb if logging is disabled."""
+    import wandb
+    use_dummy = run_name == "dummy" or not master_process
+    if use_dummy:
+        return DummyWandb()
+    return wandb.init(project=project, name=run_name, config=user_config)
+
+def create_grad_scaler():
+    """Create a GradScaler for fp16 training; returns None for bf16/fp32."""
+    scaler = torch.amp.GradScaler() if COMPUTE_DTYPE == torch.float16 else None
+    if scaler is not None:
+        print0("GradScaler enabled for fp16 training")
+    return scaler
+
+def optimizer_step_with_scaler(optimizer, scaler):
+    """Execute optimizer step, handling GradScaler and distributed inf-sync if needed."""
+    if scaler is not None:
+        scaler.unscale_(optimizer)
+        if is_ddp_initialized():
+            for v in scaler._found_inf_per_device(optimizer).values():
+                dist.all_reduce(v, op=dist.ReduceOp.MAX)
+        scaler.step(optimizer)
+        scaler.update()
+    else:
+        optimizer.step()
+
+def manage_gc(step, first_step=False, interval=5000):
+    """Manage garbage collection for training loops to avoid GC pauses."""
+    import gc
+    if first_step:
+        gc.collect()
+        gc.freeze()
+        gc.disable()
+    elif step % interval == 0:
+        gc.collect()

@@ -16,22 +16,7 @@ Notice that GSM8K uses tool calls inside << >> tags.
 
 import re
 from datasets import load_dataset
-from tasks.common import Task
-
-
-GSM_RE = re.compile(r"#### (\-?[0-9\.\,]+)")
-def extract_answer(completion):
-    """
-    Extract the numerical answer after #### marker.
-    Follows official code for normalization:
-    https://github.com/openai/grade-school-math/blob/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/dataset.py#L28
-    """
-    match = GSM_RE.search(completion)
-    if match:
-        match_str = match.group(1).strip()
-        match_str = match_str.replace(",", "")
-        return match_str
-    return None
+from tasks.common import Task, extract_answer
 
 
 class GSM8K(Task):

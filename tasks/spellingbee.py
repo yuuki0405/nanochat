@@ -26,9 +26,8 @@ To preview a few example conversations, run:
 python -m tasks.spellingbee
 """
 
-import re
 import random
-from tasks.common import Task
+from tasks.common import Task, extract_answer
 from nanochat.common import download_file_with_lock
 
 # Letters of the alphabet
@@ -37,19 +36,6 @@ LETTERS = "abcdefghijklmnopqrstuvwxyz"
 WORD_LIST_URL = "https://raw.githubusercontent.com/dwyl/english-words/refs/heads/master/words_alpha.txt"
 # A number bigger than 370K to separate train and test random seeds
 TEST_RANDOM_SEED_OFFSET = 10_000_000
-
-# Identical to gsm8k's answer extraction
-ANSWER_RE = re.compile(r"#### (\-?[0-9\.\,]+)")
-def extract_answer(completion):
-    """
-    Extract the numerical answer after #### marker.
-    """
-    match = ANSWER_RE.search(completion)
-    if match:
-        match_str = match.group(1).strip()
-        match_str = match_str.replace(",", "")
-        return match_str
-    return None
 
 # User message templates for data augmentation
 USER_MSG_TEMPLATES = [
