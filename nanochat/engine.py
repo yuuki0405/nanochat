@@ -11,6 +11,7 @@ Notes:
 The whole thing is made as efficient as possible.
 """
 
+import ast
 import torch
 import torch.nn.functional as F
 import signal
@@ -32,6 +33,24 @@ def timeout(duration, formula):
     yield
     signal.alarm(0)
 
+# AST node types allowed in math expressions
+_SAFE_MATH_NODES = (
+    ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant,
+    ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod,
+    ast.USub, ast.UAdd,
+)
+
+def _validate_math_ast(expr):
+    """Parse expr and return True only if every AST node is a safe math node."""
+    try:
+        tree = ast.parse(expr, mode='eval')
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if not isinstance(node, _SAFE_MATH_NODES):
+            return False
+    return True
+
 def eval_with_timeout(formula, max_time=3):
     try:
         with timeout(max_time, formula):
@@ -40,7 +59,6 @@ def eval_with_timeout(formula, max_time=3):
                 return eval(formula, {"__builtins__": {}}, {})
     except Exception as e:
         signal.alarm(0)
-        # print(f"Warning: Failed to eval {formula}, exception: {e}") # it's ok ignore wrong calculator usage
         return None
 
 def use_calculator(expr):
@@ -51,9 +69,11 @@ def use_calculator(expr):
     # Remove commas from numbers
     expr = expr.replace(",", "")
 
-    # Check if it's a pure math expression (old behavior)
+    # Check if it's a pure math expression
     if all([x in "0123456789*+-/.() " for x in expr]):
         if "**" in expr:  # disallow power operator
+            return None
+        if not _validate_math_ast(expr):
             return None
         return eval_with_timeout(expr)
 

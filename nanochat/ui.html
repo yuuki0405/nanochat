@@ -449,7 +449,11 @@
 
             } catch (error) {
                 console.error('Error:', error);
-                assistantContent.innerHTML = `<div class="error-message">Error: ${error.message}</div>`;
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'error-message';
+                errorDiv.textContent = `Error: ${error.message}`;
+                assistantContent.textContent = '';
+                assistantContent.appendChild(errorDiv);
             } finally {
                 isGenerating = false;
                 sendButton.disabled = !chatInput.value.trim();
